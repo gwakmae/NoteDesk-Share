@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Python 자동 패치 스크립트 방식</title>
+  <style>
+    :root {
+      --bg: #1e1e2e;
+      --surface: #252538;
+      --fg: #e2e2f0;
+      --muted: #8b8ba7;
+      --border: #383854;
+      --accent: #7c6ff7;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; background: var(--bg); color: var(--fg);
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Pretendard', 'Malgun Gothic', sans-serif;
+      line-height: 1.7; padding: 40px 20px 80px;
+    }
+    .wrap { max-width: 760px; margin: 0 auto; }
+    h1.doc-title {
+      font-size: 34px; font-weight: 700; margin: 0 0 24px;
+      padding-bottom: 14px; border-bottom: 1px solid var(--border); line-height: 1.25;
+    }
+    .content h1 { font-size: 26px; margin-top: 28px; }
+    .content h2 { font-size: 22px; margin-top: 24px; }
+    .content h3 { font-size: 18px; margin-top: 20px; }
+    .content p { margin: 10px 0; }
+    .content ul, .content ol { padding-left: 24px; }
+    .content blockquote {
+      margin: 12px 0; padding: 4px 16px; border-left: 3px solid var(--accent); color: var(--muted);
+    }
+    .content pre {
+      background: var(--surface); border: 1px solid var(--border);
+      padding: 16px; border-radius: 8px; overflow-x: auto; font-size: 14px;
+    }
+    .content code {
+      background: var(--surface); padding: 2px 6px; border-radius: 4px;
+      font-family: Consolas, Menlo, monospace; font-size: 0.9em;
+    }
+    .content pre code { background: none; padding: 0; }
+    .content table { border-collapse: collapse; width: 100%; margin: 14px 0; font-size: 14px; }
+    .content th, .content td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; }
+    .content th { background: var(--surface); }
+    .content img { max-width: 100%; height: auto; border-radius: 6px; display: block; margin: 12px 0; }
+    .content img[alt='handwriting'] { filter: invert(1) hue-rotate(180deg); }
+    .content a { color: var(--accent); }
+    .footer { margin-top: 48px; padding-top: 14px; border-top: 1px solid var(--border); font-size: 12px; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <article class="wrap">
+    <h1 class="doc-title">Python 자동 패치 스크립트 방식</h1>
+    <div class="content"><pre class="notion-code"><code># 코드 생성 및 수정 출력 규칙 (Python 자동 패치 스크립트 방식)
+
+앞으로 코드를 새로 만들거나 기존 파일을 수정할 때는, 내가 일일이 복사·붙여넣기 하지 않고 로컬 폴더에서 바로 실행해 적용할 수 있도록 **반드시 실행 가능한 Python 스크립트(`.py`) 형태로 출력**해 줘.
+
+## 1. 기본 원칙
+- PowerShell 명령어(`Set-Content`, `Out-File` 등)는 Windows 환경에서 한글 UTF-8 인코딩 깨짐이 심하므로 **절대 사용하지 말 것**.
+- 모든 파일 읽기는 `encoding="utf-8-sig"`(BOM 안전 처리) + `.replace("\r\n", "\n")`(윈도우 줄바꿈 정규화)로 통일하고, 쓰기는 `encoding="utf-8", newline="\n"`을 명시할 것.
+- 대상 프로젝트 루트 경로는 스크립트 최상단에 `BASE = Path(r"프로젝트_경로")` 변수로 선언할 것. (경로를 모르면 `BASE = Path.cwd()`로 현재 폴더 기준 작성)
+- 특별한 이유가 없으면 스크립트 파일명은 매번 `patch.py` 하나로 통일해 프로젝트 폴더에 임시 `.py` 파일이 쌓이지 않게 할 것.
+
+## 2. 스크립트 작성 규칙
+- **신규 파일 생성 / 전체 교체**: `target.parent.mkdir(parents=True, exist_ok=True)` 후 `target.write_text(r"""...""", encoding="utf-8", newline="\n")` 사용.
+- **부분 수정(`.replace`)**:
+  - 정규식·줄바꿈(`\n`)·백슬래시(`\`)가 깨지지 않도록 문자열은 가급적 `r"""..."""`(raw string)을 사용할 것.
+  - **중복 실행 방지**: 같은 스크립트를 2번 실행해도 망가지지 않도록 먼저 적용 여부를 확인(`if already_marker in code: print("[INFO] 이미 적용됨")`)할 것.
+  - **안전한 매칭 검사**: `if old in code:`로 존재 여부를 확인하고, 의도한 단일 위치라면 반드시 `.replace(old, new, 1)`을 사용할 것. 성공 시 `[OK] 파일명: 변경 요약`, 실패 시 `[WARN] 매칭 실패: 파일명`을 출력해 조용히 무시되는 일이 없도록 할 것.
+- **분량이 많을 때**: 한 번에 출력하다가 코드가 잘리지 않도록 `setup_1.py`, `setup_2.py`처럼 **순차 실행 가능한 여러 개의 스크립트로 나누어** 제공할 것. (코드 생략 `...` 절대 금지)
+
+## 3. 출력 형식
+1. 먼저 변경 내용과 원인을 2~3줄로 짧게 요약.
+2. 실행할 Python 스크립트 전체 코드 블록 제공.
+3. 마지막에 터미널 실행 명령어(`py patch.py` 및 필요 시 빌드 명령어) 한 줄 안내.
+</code></pre><p></p></div>
+    <footer class="footer">Shared via NoteDesk · 2026. 12. 21. 오전 10:52:33</footer>
+  </article>
+</body>
+</html>
